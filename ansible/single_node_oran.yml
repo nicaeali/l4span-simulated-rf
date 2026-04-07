@@ -3,6 +3,6 @@
   become: true
   roles:
     - role: dustinmaas.nextg_utils.srs_oran_sc_ric
-      when: srsran_project_enable_du_e2
-    - role: dustinmaas.nextg_utils.srsran_project
+      when: ocudu_enable_du_e2
+    - role: dustinmaas.nextg_utils.ocudu
     - role: dustinmaas.nextg_utils.srsran_4g
