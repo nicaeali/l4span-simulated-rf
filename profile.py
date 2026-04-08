@@ -109,7 +109,7 @@ In another session:
 
 ```
 # start the gNodeB
-sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/srsran/gnb.yml
+sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
 ```
 
 The AMF logs in the 5gc container should show a connection from the gNodeB via the N2 interface.
