@@ -44,7 +44,7 @@ pc.defineParameter(
 
 pc.defineParameter(
     name="do_deploy",
-    description="Run deploy scripts for srsRAN_Project and srsRAN_4G",
+    description="Run deploy scripts for OCUDU and srsRAN_4G",
     typ=portal.ParameterType.BOOLEAN,
     defaultValue=True,
     advanced=True,
@@ -62,9 +62,9 @@ params = pc.bindParameters()
 
 tourDescription = """
 
-### srsRAN 5G with Open5GS and Simulated RF
+### OCUDU with Open5GS and Simulated RF
 
-This profile instantiates a single-node experiment for running and end to end 5G network using srsRAN_Project 24.10 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE. It requires a single Dell d430 compute node.
+This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE. It requires a single Dell d430 compute node.
 
 Optionally, you can also deploy a containerized ORAN SC RIC and xApp on the same node to demonstrate a 5G RAN Intelligent Controller (RIC) and xApp interacting with the gNodeB.
 
@@ -84,7 +84,7 @@ In an SSH session on `node`:
 sudo ip netns add ue1
 
 # start the Open5GS container
-cd /opt/srsRAN_Project/docker
+cd /opt/ocudu/docker
 sudo docker compose up 5gc
 ```
 
@@ -109,7 +109,7 @@ In another session:
 
 ```
 # start the gNodeB
-sudo /opt/srsRAN_Project/build/apps/gnb/gnb -c /etc/srsran/gnb.yml
+sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/srsran/gnb.yml
 ```
 
 The AMF logs in the 5gc container should show a connection from the gNodeB via the N2 interface.
@@ -149,12 +149,12 @@ You should see action in the RIC container logs as the KPM monitor xApp recieves
 
 tourInstructions += \
     """
-Note: When ZMQ is used by srsRAN to pass IQ samples, if you restart either of the `gnb` or `srsue` processes, you must restart the other as well.
+Note: When ZMQ is used by OCUDU/srsRAN_4G to pass IQ samples, if you restart either of the `gnb` or `srsue` processes, you must restart the other as well.
 
 You can find more information about the open source 5G software used in this profile at:
 
 https://open5gs.org
-https://github.com/srsran/srsRAN_Project
+https://gitlab.com/ocudu/ocudu
     """
 
 pc.verifyParameters()
@@ -166,11 +166,11 @@ request.addRole(
         playbooks=[Playbook("single_node_oran", path="single_node_oran.yml")]
     )
 )
-request.addOverride(Override("srsran_project_build_5gc", value="true"))
+request.addOverride(Override("ocudu_build_5gc", value="true"))
 
 if params.deployric:
-    request.addOverride(Override("srsran_project_enable_du_e2", value="true"))
-    request.addOverride(Override("srsran_project_e2sm_kpm_enabled", value="true"))
+    request.addOverride(Override("ocudu_enable_du_e2", value="true"))
+    request.addOverride(Override("ocudu_e2sm_kpm_enabled", value="true"))
 
 node = request.RawPC("node")
 node.hardware_type = params.nodetype
