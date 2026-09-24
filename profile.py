@@ -193,9 +193,8 @@ if params.do_deploy or params.deployric:
     node.addService(pg.Execute(shell="sh", command=HEAD_CMD))
     node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD_NEXTG))
     node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD_NEXTG))
-    if params.start_data_pond:
-        node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD_DATAPOND))
-        node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD_DATAPOND))
+    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD_DATAPOND))
+    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD_DATAPOND))
     node.addService(pg.Execute(shell="sh", command=TAIL_CMD))
 else:
     node.disk_image = "urn:publicid:IDN+emulab.net+image+CyberPowder2025:srsran5gsim-built"
