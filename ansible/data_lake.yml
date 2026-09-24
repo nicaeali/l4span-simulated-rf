@@ -1,0 +1,7 @@
+---
+- name: Iceberg setup
+  hosts: all
+  become: true
+  roles:
+    - role: powder_data_lake.datapond_utils.data_pond
+    - role: powder_data_lake.datapond_utils.data_pond_pub
