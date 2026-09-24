@@ -6,3 +6,7 @@
       when: ocudu_enable_du_e2
     - role: dustinmaas.nextg_utils.ocudu
     - role: dustinmaas.nextg_utils.srsran_4g
+    - role: powder_data_lake.datapond_utils.data_pond
+      when: start_data_pond
+    - role: powder_data_lake.datapond_utils.data_pond_pub
+      when: start_data_pond

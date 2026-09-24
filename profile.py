@@ -19,10 +19,10 @@ NEXTG_UTILS_COLLECTION_NS = "dustinmaas/nextg_utils"
 NEXTG_UTILS_COLLECTION_REPO = "git+https://gitlab.flux.utah.edu/dmaas/ansible-nextg"
 DATAPOND_COLLECTION_NS = "powder_data_lake/datapond_utils"
 DATAPOND_COLLECTION_REPO = "git+https://gitlab.flux.utah.edu/anirudhkamath/ansible_datapond"
-GALAXY_INSTALL_CMD = "{}/ansible-galaxy collection install {} >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, NEXTG_UTILS_COLLECTION_REPO)
-GALAXY_INSTALL_REQS_CMD = "{}/ansible-galaxy install -r {}/{}/requirements.yml >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, ANSIBLE_COLLECTIONS_DIR, NEXTG_UTILS_COLLECTION_NS)
-GALAXY_INSTALL_CMD2 = "{}/ansible-galaxy collection install {} >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, DATAPOND_COLLECTION_REPO)
-GALAXY_INSTALL_REQS_CMD2 = "{}/ansible-galaxy install -r {}/{}/requirements.yml >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, ANSIBLE_COLLECTIONS_DIR, DATAPOND_COLLECTION_NS)
+GALAXY_INSTALL_CMD_NEXTG = "{}/ansible-galaxy collection install {} >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, NEXTG_UTILS_COLLECTION_REPO)
+GALAXY_INSTALL_REQS_CMD_NEXTG = "{}/ansible-galaxy install -r {}/{}/requirements.yml >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, ANSIBLE_COLLECTIONS_DIR, NEXTG_UTILS_COLLECTION_NS)
+GALAXY_INSTALL_CMD_DATAPOND = "{}/ansible-galaxy collection install {} >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, DATAPOND_COLLECTION_REPO)
+GALAXY_INSTALL_REQS_CMD_DATAPOND = "{}/ansible-galaxy install -r {}/{}/requirements.yml >> /local/logs/setup.log 2>&1".format(ANSIBLE_VENV, ANSIBLE_COLLECTIONS_DIR, DATAPOND_COLLECTION_NS)
 
 pc = portal.Context()
 node_types = [
@@ -55,7 +55,7 @@ pc.defineParameter(
 )
 
 pc.defineParameter(
-    name="deploy_data_pond",
+    name="start_data_pond",
     description="Deploy data pond on the same node.",
     typ=portal.ParameterType.BOOLEAN,
     defaultValue=False,
@@ -182,15 +182,8 @@ request.addOverride(Override("ocudu_build_5gc", value="true"))
 if params.deployric:
     request.addOverride(Override("ocudu_enable_du_e2", value="true"))
     request.addOverride(Override("ocudu_e2sm_kpm_enabled", value="true"))
-
-if params.deploy_data_pond:
-    request.addRole(
-        Role(
-            "single_node_dpond",
-            path="ansible",
-            playbooks=[Playbook("single_node_dpond", path="single_node_dpond.yml")]
-        )
-    )
+if params.start_data_pond:
+    request.addOverride(Override("start_data_pond", value="true"))
 
 node = request.RawPC("node")
 node.hardware_type = params.nodetype
@@ -198,18 +191,14 @@ if params.do_deploy or params.deployric:
     node.disk_image = UBUNTU_IMG
     node.bindRole(RoleBinding("single_node_oran"))
     node.addService(pg.Execute(shell="sh", command=HEAD_CMD))
-    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD))
-    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD))
+    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD_NEXTG))
+    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD_NEXTG))
+    if params.start_data_pond:
+        node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD_DATAPOND))
+        node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD_DATAPOND))
     node.addService(pg.Execute(shell="sh", command=TAIL_CMD))
 else:
     node.disk_image = "urn:publicid:IDN+emulab.net+image+CyberPowder2025:srsran5gsim-built"
-
-if params.deploy_data_pond:
-    node.bindRole(RoleBinding("single_node_dpond"))
-    node.addService(pg.Execute(shell="sh", command=HEAD_CMD))
-    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD2))
-    node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD2))
-    node.addService(pg.Execute(shell="sh", command=TAIL_CMD))
 
 if params.enable_vnc:
     node.startVNC()
