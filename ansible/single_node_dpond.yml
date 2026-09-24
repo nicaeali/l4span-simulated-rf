@@ -1,5 +1,5 @@
 ---
-- name: Iceberg setup
+- name: Data pond setup
   hosts: all
   become: true
   roles:

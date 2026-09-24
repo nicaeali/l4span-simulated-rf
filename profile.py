@@ -186,7 +186,7 @@ if params.deployric:
 if params.deploy_data_pond:
     request.addRole(
         Role(
-            "data_lake",
+            "single_node_dpond",
             path="ansible",
             playbooks=[Playbook("single_node_dpond", path="single_node_dpond.yml")]
         )
