@@ -127,7 +127,7 @@ Assume that you have two "runs" you wish to collect data for:
 - with default TDD configuration (6DL slots, 3UL slots)
 - with a modified TDD configuration (8DL slots, 1UL slot)
 
-# First run:
+### First run:
 ```
 # install data pond requirements
 cd /opt/producers/
@@ -180,7 +180,7 @@ At this point, you should be able to pass traffic across the network via the pre
 sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
 ```
 
-# Second run:
+### Second run:
 
 Now change the gNB configuration to modify the TDD configuration to 8DL 1UL:
 ```
@@ -240,7 +240,101 @@ sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
 sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
 ```
 
-# Querying data
+### Querying data
+
+Enter the `spark-iceberg` container and start the PySpark REPL environment:
+
+```
+sudo docker exec -ti spark-iceberg bash
+pyspark
+Python 3.9.18 (main, Feb 13 2024, 10:59:02)
+[GCC 10.2.1 20210110] on linux
+Type "help", "copyright", "credits" or "license" for more information.
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/09/25 02:50:42 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/09/25 02:50:43 WARN Utils: Service 'SparkUI' could not bind on port 4040. Attempting port 4041.
+26/09/25 02:50:43 WARN Utils: Service 'SparkUI' could not bind on port 4041. Attempting port 4042.
+Welcome to
+      ____              __
+     / __/__  ___ _____/ /__
+    _\ \/ _ \/ _ `/ __/  '_/
+   /__ / .__/\_,_/_/ /_/\_\   version 3.5.1
+      /_/
+
+Using Python version 3.9.18 (main, Feb 13 2024 10:59:02)
+Spark context Web UI available at http://localhost:4042
+Spark context available as 'sc' (master = local[*], app id = local-1790304643231).
+SparkSession available as 'spark'.
+>>>
+```
+
+See your tables (`gnb` and `ping_latency`):
+
+```
+>>> spark.sql("SHOW TABLES IN demo.default").show(truncate=False)
++---------+-------------------+-----------+
+|namespace|tableName          |isTemporary|
++---------+-------------------+-----------+
+|default  |current_experiments|false      |
+|default  |current_runs       |false      |
+|default  |datagroups         |false      |
+|default  |experiments        |false      |
+|default  |gnb                |false      |
+|default  |ping_latency       |false      |
+|default  |runs               |false      |
++---------+-------------------+-----------+
+```
+
+Each table lives in the `demo` catalog and the `default` namespace-- this means each table is named `demo.default.{table}`.
+See your table's contents:
+
+```
+>>> spark.table("demo.default.gnb").show(5)
++--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
+|       experiment_id|datagroup_id|              run_id|             payload|type|           timestamp|   arrival_timestamp|
++--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
+|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
+|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
+|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
+|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
+|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
++--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
+only showing top 5 rows
+```
+
+#### Runs
+
+To see the runs that were involved in data collection:
+
+```
+>>> import pyspark.sql.functions as F
+>>> spark.table("demo.default.runs").withColumn("arrival_timestamp", F.to_timestamp("arrival_timestamp")).dropDuplicates(["key", "value"]).sort("arrival_timestamp").show(truncate=False)
++------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
+|datagroup_id|run_id                              |key       |value                                                        |arrival_timestamp         |
++------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
+|POWDER_ENS  |e178bc8e-313c-42d6-b3b8-f5529efb6d11|started_at|2026-09-24T23:40:23.234559                                   |2026-09-24 23:40:33.972873|
+|POWDER_ENS  |0accc4cc-4318-46fb-adb2-a320fb29cdc0|started_at|2026-09-24T23:48:29.812894                                   |2026-09-24 23:51:09.244992|
+|POWDER_ENS  |0accc4cc-4318-46fb-adb2-a320fb29cdc0|note      |Testing bandwidth at 10MHz, 1842.5MHz rf simulated           |2026-09-24 23:51:20.675293|
+|POWDER_ENS  |f9679fda-685d-434b-951e-d0879c12df4b|note      |Testing latency for 6-3 TDD config at 10MHz, 1842.5MHz rf sim|2026-09-25 00:27:41.526724|
+|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|started_at|2026-09-25T00:27:18.070911                                   |2026-09-25 00:30:16.407439|
+|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|started_at|2026-09-25T00:30:11.884443                                   |2026-09-25 00:30:16.407439|
+|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|note      |Testing latency for 8-1 TDD config at 10MHz, 1842.5MHz rf sim|2026-09-25 00:30:31.568976|
++------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
+```
+> NOTE: Our current implementation can create duplicate entries in tables, so it is recommended to use `.dropDuplicates` when needed.
+
+Use these to see data relevant to a specific run:
+
+```
+>>> df_run_6dl_3ul = spark.table("demo.default.gnb").filter(F.col("run_id") == "f9679fda-685d-434b-951e-d0879c12df4b").withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
+>>> df_run_8dl_1ul = spark.table("demo.default.gnb").filter(F.col("run_id") == "539e664e-9446-432c-97b9-6ec59c7f1025").withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
+... (do analysis)
+```
+
+To learn more on using PySpark, refer to [its documentation](https://archive.apache.org/dist/spark/docs/3.5.1/api/python/).
+
+> NOTE: This version was using PySpark v3.5.1.
 """
 
 else:
