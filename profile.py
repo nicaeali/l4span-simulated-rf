@@ -79,6 +79,9 @@ This profile instantiates a single-node experiment for running and end to end 5G
 
 Optionally, you can also deploy a containerized ORAN SC RIC and xApp on the same node to demonstrate a 5G RAN Intelligent Controller (RIC) and xApp interacting with the gNodeB.
 
+If ran with "Deploy data pond" selected, the instructions also highlights an example use case of publishing gNB logs and `ping` outputs to the data lake under 2 different runs:
+- with default TDD configuration (6DL slots, 3UL slots)
+- with a modified TDD configuration (8DL slots, 1UL slot)
 """
 tourInstructions = """
 
@@ -113,8 +116,136 @@ sudo docker compose up
 ```
 
     """
+if params.start_data_pond:
+    tourInstructions += \
+    """
 
-tourInstructions += \
+Now we show how to publish gNB logs and `ping` outputs to the data pond set up for you.
+The data pond resides locally on the node in the experiment and is private to your experiment.
+
+Assume that you have two "runs" you wish to collect data for:
+- with default TDD configuration (6DL slots, 3UL slots)
+- with a modified TDD configuration (8DL slots, 1UL slot)
+
+# First run:
+```
+# install data pond requirements
+cd /opt/producers/
+sudo python -m venv .venv
+source .venv/bin/activate
+sudo pip install -r requirements.txt
+
+# data pond- create your "datagroup" called POWDER_ENS
+# a datagroup is a group of POWDER experiments coordinating together
+sudo python clients/dlakec.py -d POWDER_ENS new-datagroup
+
+# data pond- bind this experiment to your datagroup
+# generally many experiments can be added to the same datagroup
+# here we only have one
+sudo python clients/dlakec.py -d POWDER_ENS new-experiment
+
+# create your first run
+sudo python clients/dlakec.py new-run
+
+# add a descriptive note for what this run represents to you
+sudo python clients/dlakec.py note "Testing latency at TDD config 6-3"
+```
+
+In another session
+```
+# start the gNodeB
+sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
+```
+
+Then, in another session, start reading the gNB logs and write it to table name `gnb_logs`
+```
+tail -f /tmp/gnb.log | sudo python clients/dlakec.py stdin gnb_logs
+```
+
+The AMF logs in the 5gc container should show a connection from the gNodeB via the N2 interface.
+
+In a another session:
+
+```
+# start the UE
+sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
+```
+
+As the UE attaches to the network, the AMF log and gNodeB process will show progress as a PDU session for the UE is eventually established.
+
+At this point, you should be able to pass traffic across the network via the previously created namespace in yet another session on the same node, and push the logs into the data lake table `ping_latency`:
+
+```
+# start pinging the Open5GS data network
+sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
+```
+
+# Second run:
+
+Now change the gNB configuration to modify the TDD configuration to 8DL 1UL:
+```
+...
+cell_cfg:
+  dl_arfcn: 368500
+  band: 3
+  channel_bandwidth_MHz: 10
+  common_scs: 15
+  plmn: "00101"
+  tac: 7
+  tdd_ul_dl_cfg:
+    dl_ul_tx_period: 10                     # Optional INT (10). Sets the TDD pattern periodicity in slots. Supported: [2 - 80].
+    nof_dl_slots: 8                         # Optional INT (6). Sets the number of consecutive full Downlink slots. Supported: [0 - 80].
+    nof_dl_symbols: 8                       # Optional INT (8). Sets the number of Downlink symbols at the beginning of the slot following full Downlink slots. Supported: [0 - 13].
+    nof_ul_slots: 1                         # Optional INT (3). Sets the number of consecutive full Uplink slots. Supported: [0 - 80].
+    nof_ul_symbols: 0                       # Optional INT (0). Sets the number of Uplink symbols at the end of the slot preceding the first full Uplink slot. Supported: [0 - 13].
+    pattern2:
+      dl_ul_tx_period: 10                       # Optional INT (10). Sets the second TDD pattern periodicity in slots. Supported: [2 - 80].
+      nof_dl_slots: 6                           # Optional INT (6). Sets the number of consecutive full Downlink slots in the second pattern. Supported: [0 - 80].
+      nof_dl_symbols: 8                         # Optional INT (8). Sets the number of Downlink symbols in the special slot of the second pattern. Supported: [0 - 13].
+      nof_ul_slots: 3                           # Optional INT (3). Sets the number of consecutive full Uplink slots in the second pattern. Supported: [0 - 80].
+      nof_ul_symbols: 0                         # Optional INT (0). Sets the number of Uplink symbols in the special slot of the second pattern. Supported: [0 - 13].
+...
+```
+
+And setup the new run, and do the same steps:
+
+```
+# create your first run
+sudo python clients/dlakec.py new-run
+
+# add a descriptive note for what this run represents to you
+sudo python clients/dlakec.py note "Testing latency at TDD config 8-1"
+```
+
+In another session
+```
+# start the gNodeB
+sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
+```
+
+Then, in another session, start reading the gNB logs and write it to table name `gnb_logs`
+```
+tail -f /tmp/gnb.log | sudo python clients/dlakec.py stdin gnb_logs
+```
+
+In a another session:
+
+```
+# start the UE
+sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
+```
+
+```
+# start pinging the Open5GS data network
+sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
+```
+
+# Querying data
+"""
+
+else:
+
+    tourInstructions += \
     """
 In another session:
 
