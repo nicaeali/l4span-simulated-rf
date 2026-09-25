@@ -77,6 +77,7 @@ tourDescription = """
 
 This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE. 
 It requires a single Dell d430 compute node.
+
 Optionally, it can also deploy a "data pond"- a private data lake to store your data as you run experiments in simulated mode.
 
 Optionally, you can also deploy a containerized ORAN SC RIC and xApp on the same node to demonstrate a 5G RAN Intelligent Controller (RIC) and xApp interacting with the gNodeB.
