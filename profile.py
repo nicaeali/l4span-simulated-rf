@@ -73,19 +73,26 @@ params = pc.bindParameters()
 
 tourDescription = """
 
-### OCUDU with Open5GS and Simulated RF
+### OCUDU with Open5GS and Simulated RF with data pond
 
-This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE. It requires a single Dell d430 compute node.
+This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE. 
+It requires a single Dell d430 compute node.
+Optionally, it can also deploy a "data pond"- a private data lake to store your data as you run experiments in simulated mode.
 
 Optionally, you can also deploy a containerized ORAN SC RIC and xApp on the same node to demonstrate a 5G RAN Intelligent Controller (RIC) and xApp interacting with the gNodeB.
-
-If ran with "Deploy data pond" selected, the instructions also highlights an example use case of publishing gNB logs and `ping` outputs to the data lake under 2 different runs:
-- with default TDD configuration (6DL slots, 3UL slots)
-- with a modified TDD configuration (8DL slots, 1UL slot)
 """
-tourInstructions = """
-## OCUDU with Open5GS and Simulated RF
 
+tourInstructions = ""
+if params.start_data_pond:
+    tourInstructions += """
+## OCUDU with Open5GS and Simulated RF with data pond
+"""
+else:
+    tourInstructions += """
+## OCUDU with Open5GS and Simulated RF
+"""
+
+tourInstructions += """
 This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE.
 
 Startup scripts will still be running when your experiment becomes ready. Watch the "Startup" column on the "List View" tab for your experiment and wait until all of the compute nodes show "Finished" before proceeding.
@@ -131,6 +138,8 @@ We highlight how to use it with an example: Assume that you have two "runs" you 
 - Second run: measuring the same, but with a modified TDD configuration (8DL slots, 1UL slot)
 
 #### First run:
+
+In another session
 ```
 # install data pond requirements
 cd /opt/producers/
@@ -138,23 +147,26 @@ sudo python -m venv .venv
 source .venv/bin/activate
 sudo pip install -r requirements.txt
 
-# data pond- create your "datagroup" called POWDER_ENS
+# data pond- create your "datagroup" called TDD_TESTING
 # a datagroup is a group of POWDER experiments coordinating together
-sudo python clients/dlakec.py -d POWDER_ENS new-datagroup
+sudo python /opt/producers/clients/dlakec.py -d TDD_TESTING new-datagroup
 
 # data pond- bind this experiment to your datagroup
 # generally many experiments can be added to the same datagroup
 # here we only have one
-sudo python clients/dlakec.py -d POWDER_ENS new-experiment
+sudo python  /opt/producers/clients/dlakec.py -d TDD_TESTING new-experiment
 
 # create your first run
-sudo python clients/dlakec.py new-run
+sudo python /opt/producers/clients/dlakec.py new-run
 
 # add a descriptive note for what this run represents to you
-sudo python clients/dlakec.py note "Testing latency at TDD config 6-3"
+sudo python /opt/producers/clients/dlakec.py note "Testing latency at TDD config 6-3"
 ```
 
-In another session
+Here we are not changing anything in the gNB configuration `/etc/ocudu/gnb.yml`
+It has the default `tdd_ul_dl_cfg` as defined in https://docs.ocudu.org/user_manual/config_reference/.
+
+In the same session, run:
 ```
 # start the gNodeB
 sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
@@ -162,7 +174,7 @@ sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
 
 Then, in another session, start reading the gNB logs and write it to table name `gnb_logs`
 ```
-tail -f /tmp/gnb.log | sudo python clients/dlakec.py stdin gnb_logs
+tail -f /tmp/gnb.log | sudo python /opt/producers/clients/dlakec.py stdin gnb_logs
 ```
 
 The AMF logs in the 5gc container should show a connection from the gNodeB via the N2 interface.
@@ -180,12 +192,25 @@ At this point, you should be able to pass traffic across the network via the pre
 
 ```
 # start pinging the Open5GS data network
-sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
+sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python /opt/producers/clients/dlakec.py stdin ping
 ```
+
+Run the experiment as long as needed (~20 seconds at least). Then, kill the ping, the UE, the `tail -f` command to publish gNB logs, and the gNB.
+
+The gNB and ping data lake publishers you ran will asynchronously show progress as such:
+```
+user@node:~$ tail -f /tmp/gnb.log | sudo python /opt/producers/clients/dlakec.py stdin gnb_logs
+...+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+
+... (truncated)
+```
+
+`+` means a line was published and `.` means a line was read from STDIN.
 
 #### Second run:
 
-Now change the gNB configuration to modify the TDD configuration to 8DL 1UL:
+Now we will change the gNB configuration from the default TDD configuration of 6DL 3UL, to modify the TDD configuration to 8DL 1UL.
+
+Open `/etc/ocudu/gnb.yml` (`sudo vim /etc/ocudu/gnb.yml`) and add the change below (start from `------> CHANGE STARTS HERE <------ #`)
 ```
 ...
 cell_cfg:
@@ -195,6 +220,7 @@ cell_cfg:
   common_scs: 15
   plmn: "00101"
   tac: 7
+  # ------> CHANGE STARTS HERE <------ #
   tdd_ul_dl_cfg:
     dl_ul_tx_period: 10                     # Optional INT (10). Sets the TDD pattern periodicity in slots. Supported: [2 - 80].
     nof_dl_slots: 8                         # Optional INT (6). Sets the number of consecutive full Downlink slots. Supported: [0 - 80].
@@ -207,20 +233,21 @@ cell_cfg:
       nof_dl_symbols: 8                         # Optional INT (8). Sets the number of Downlink symbols in the special slot of the second pattern. Supported: [0 - 13].
       nof_ul_slots: 3                           # Optional INT (3). Sets the number of consecutive full Uplink slots in the second pattern. Supported: [0 - 80].
       nof_ul_symbols: 0                         # Optional INT (0). Sets the number of Uplink symbols in the special slot of the second pattern. Supported: [0 - 13].
+  # ------> CHANGE ENDS HERE <------ #  
 ...
 ```
 
 And setup the new run, and do the same steps:
 
 ```
-# create your first run
-sudo python clients/dlakec.py new-run
+# create your second run
+sudo python /opt/producers/clients/dlakec.py new-run
 
 # add a descriptive note for what this run represents to you
-sudo python clients/dlakec.py note "Testing latency at TDD config 8-1"
+sudo python /opt/producers/clients/dlakec.py note "Testing latency at TDD config 8-1"
 ```
 
-In another session
+In the same session, start experiment run 2 be running the same experiment steps as before:
 ```
 # start the gNodeB
 sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
@@ -228,7 +255,7 @@ sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
 
 Then, in another session, start reading the gNB logs and write it to table name `gnb_logs`
 ```
-tail -f /tmp/gnb.log | sudo python clients/dlakec.py stdin gnb_logs
+tail -f /tmp/gnb.log | sudo python /opt/producers/clients/dlakec.py stdin gnb_logs
 ```
 
 In a another session:
@@ -240,7 +267,16 @@ sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
 
 ```
 # start pinging the Open5GS data network
-sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
+sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python /opt/producers/clients/dlakec.py stdin ping
+```
+
+Run the experiment as long as needed (~20 seconds at least). Then, kill the ping, the UE, the `tail -f` command to publish gNB logs, and the gNB.
+
+The gNB and ping data lake publishers you ran will asynchronously show progress as such:
+```
+user@node:~$ tail -f /tmp/gnb.log | sudo python /opt/producers/clients/dlakec.py stdin gnb_logs
+...+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+.+
+... (truncated)
 ```
 
 #### Querying data
@@ -248,16 +284,16 @@ sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py std
 Enter the `spark-iceberg` container and start the PySpark REPL environment:
 
 ```
-sudo docker exec -ti spark-iceberg bash
-pyspark
+(.venv) user@node:/opt/producers$ sudo docker exec -ti spark-iceberg bash
+root@e4b809f01579:/opt/spark# pyspark
 Python 3.9.18 (main, Feb 13 2024, 10:59:02)
 [GCC 10.2.1 20210110] on linux
 Type "help", "copyright", "credits" or "license" for more information.
 Setting default log level to "WARN".
 To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
-26/09/25 02:50:42 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
-26/09/25 02:50:43 WARN Utils: Service 'SparkUI' could not bind on port 4040. Attempting port 4041.
-26/09/25 02:50:43 WARN Utils: Service 'SparkUI' could not bind on port 4041. Attempting port 4042.
+26/09/25 19:26:03 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/09/25 19:26:04 WARN Utils: Service 'SparkUI' could not bind on port 4040. Attempting port 4041.
+26/09/25 19:26:04 WARN Utils: Service 'SparkUI' could not bind on port 4041. Attempting port 4042.
 Welcome to
       ____              __
      / __/__  ___ _____/ /__
@@ -267,12 +303,13 @@ Welcome to
 
 Using Python version 3.9.18 (main, Feb 13 2024 10:59:02)
 Spark context Web UI available at http://localhost:4042
-Spark context available as 'sc' (master = local[*], app id = local-1790304643231).
+Spark context available as 'sc' (master = local[*], app id = local-1790364364714).
 SparkSession available as 'spark'.
 >>>
 ```
 
-See your tables (`gnb` and `ping_latency`):
+Each `pyspark` session pre-loads a `spark` variable/object you can use to interact with the Apache Iceberg data lake tables.
+See your tables (`gnb_logs` and `ping`):
 
 ```
 >>> spark.sql("SHOW TABLES IN demo.default").show(truncate=False)
@@ -283,56 +320,120 @@ See your tables (`gnb` and `ping_latency`):
 |default  |current_runs       |false      |
 |default  |datagroups         |false      |
 |default  |experiments        |false      |
-|default  |gnb                |false      |
-|default  |ping_latency       |false      |
+|default  |gnb_logs           |false      |
+|default  |ping               |false      |
 |default  |runs               |false      |
 +---------+-------------------+-----------+
 ```
 
 Each table lives in the `demo` catalog and the `default` namespace-- this means each table is named `demo.default.{table}`.
-See your table's contents:
+
+You can see your table's contents by using the `spark.table("<TABLE_NAME>").show()` API as shown below:
 
 ```
->>> spark.table("demo.default.gnb").show(5)
+>>> spark.table("demo.default.gnb_logs").show(5) # <--- shows 5 (randomly selected) rows
 +--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
 |       experiment_id|datagroup_id|              run_id|             payload|type|           timestamp|   arrival_timestamp|
 +--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
-|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
-|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
-|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
-|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
-|e868f656-62c5-4a7...|  POWDER_ENS|0accc4cc-4318-46f...|{"line": "2026-09...|line|2026-09-24T23:54:...|2026-09-24 23:54:...|
+|95370b29-d061-4cd...| TDD_TESTING|b06d540f-ba3d-4b4...|{"line": "2026-09...|line|2026-09-25T19:19:...|2026-09-25 19:20:...|
+|95370b29-d061-4cd...| TDD_TESTING|b06d540f-ba3d-4b4...|{"line": "2026-09...|line|2026-09-25T19:19:...|2026-09-25 19:20:...|
+|95370b29-d061-4cd...| TDD_TESTING|b06d540f-ba3d-4b4...|{"line": "2026-09...|line|2026-09-25T19:19:...|2026-09-25 19:20:...|
+|95370b29-d061-4cd...| TDD_TESTING|b06d540f-ba3d-4b4...|{"line": "2026-09...|line|2026-09-25T19:19:...|2026-09-25 19:20:...|
+|95370b29-d061-4cd...| TDD_TESTING|b06d540f-ba3d-4b4...|{"line": "2026-09...|line|2026-09-25T19:19:...|2026-09-25 19:20:...|
 +--------------------+------------+--------------------+--------------------+----+--------------------+--------------------+
 only showing top 5 rows
 ```
 
+To see all values in select columns, use the `select()` API, and with `show(truncate=False)`:
+
+```
+>>> spark.table("demo.default.gnb_logs").select(["timestamp", "payload"]).show(3, truncate=False)
++--------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|timestamp                 |payload                                                                                                                                                                                                  |
++--------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|2026-09-25T19:19:31.110713|{"line": "2026-09-25T19:19:31.092801 [PHY     ] [I] [   562.4] PDCCH: rnti=0x4601 ss_id=2 format=0_0 cce=0 al=2 t=33.2us\n"}                                                                             |
+|2026-09-25T19:19:31.111112|{"line": "2026-09-25T19:19:31.096217 [SCHED   ] [I] [   562.8] Slot decisions pci=1 t=20us (0 PDSCHs, 1 PUSCH, 0 PUCCHs): UL: ue=0 rnti=0x4601 h_id=0 ss_id=2 rb=[0..24) newtx=true rv=0 tbs=528 k2=4\n"}|
+|2026-09-25T19:19:31.187209|{"line": "2026-09-25T19:19:31.097482 [PHY     ] [I] [   562.6] PUCCH: rnti=0x4601 format=2 prb=[7, 8) prb2=na symb=[4, 6) csi1=1111 sinr=11.4dB t=42.3us\n"}                                             |
++--------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+only showing top 3 rows
+```
+
 ##### Runs
 
-To see the runs that were involved in data collection:
+To see the runs that were involved in data collection, in ascending order (earlier runs come on top):
 
 ```
 >>> import pyspark.sql.functions as F
 >>> spark.table("demo.default.runs").withColumn("arrival_timestamp", F.to_timestamp("arrival_timestamp")).dropDuplicates(["key", "value"]).sort("arrival_timestamp").show(truncate=False)
-+------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
-|datagroup_id|run_id                              |key       |value                                                        |arrival_timestamp         |
-+------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
-|POWDER_ENS  |e178bc8e-313c-42d6-b3b8-f5529efb6d11|started_at|2026-09-24T23:40:23.234559                                   |2026-09-24 23:40:33.972873|
-|POWDER_ENS  |0accc4cc-4318-46fb-adb2-a320fb29cdc0|started_at|2026-09-24T23:48:29.812894                                   |2026-09-24 23:51:09.244992|
-|POWDER_ENS  |0accc4cc-4318-46fb-adb2-a320fb29cdc0|note      |Testing bandwidth at 10MHz, 1842.5MHz rf simulated           |2026-09-24 23:51:20.675293|
-|POWDER_ENS  |f9679fda-685d-434b-951e-d0879c12df4b|note      |Testing latency for 6-3 TDD config at 10MHz, 1842.5MHz rf sim|2026-09-25 00:27:41.526724|
-|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|started_at|2026-09-25T00:27:18.070911                                   |2026-09-25 00:30:16.407439|
-|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|started_at|2026-09-25T00:30:11.884443                                   |2026-09-25 00:30:16.407439|
-|POWDER_ENS  |539e664e-9446-432c-97b9-6ec59c7f1025|note      |Testing latency for 8-1 TDD config at 10MHz, 1842.5MHz rf sim|2026-09-25 00:30:31.568976|
-+------------+------------------------------------+----------+-------------------------------------------------------------+--------------------------+
++------------+------------------------------------+----------+---------------------------------+--------------------------+
+|datagroup_id|run_id                              |key       |value                            |arrival_timestamp         |
++------------+------------------------------------+----------+---------------------------------+--------------------------+
+|TDD_TESTING |de0118e1-3060-4e2b-a20f-c2bdd0cc166e|started_at|2026-09-25T19:09:47.888560       |2026-09-25 19:09:59.234508|
+|TDD_TESTING |b06d540f-ba3d-4b40-8f53-4b4ae3dcf207|started_at|2026-09-25T19:11:53.409549       |2026-09-25 19:14:16.545834|
+|TDD_TESTING |b06d540f-ba3d-4b40-8f53-4b4ae3dcf207|note      |Testing latency at TDD config 6-3|2026-09-25 19:14:21.165135|
+|TDD_TESTING |4877bdbc-8394-45f0-aae5-597cf7fb7a1d|started_at|2026-09-25T19:23:16.541360       |2026-09-25 19:23:21.424526|
+|TDD_TESTING |4877bdbc-8394-45f0-aae5-597cf7fb7a1d|note      |Testing latency at TDD config 8-1|2026-09-25 19:23:23.447234|
++------------+------------------------------------+----------+---------------------------------+--------------------------+
 ```
-> NOTE: Our current implementation can create duplicate entries in tables, so it is recommended to use `.dropDuplicates` when needed.
+> NOTE: Our current implementation can create duplicate entries in tables, so it is recommended to use `.dropDuplicates()` when needed. We are working on fixing this.
 
+#### Analysis example
+
+Here, we go through an example of comparing the `ping` latencies across the runs with 2 configurations. We will use the `ping` table you created.
+
+Find the runs you created by the note- for example, the TDD default configuration run had a run ID `b06d540f-ba3d-4b40-8f53-4b4ae3dcf207`.
 Use these to see data relevant to a specific run:
 
 ```
->>> df_run_6dl_3ul = spark.table("demo.default.gnb").filter(F.col("run_id") == "f9679fda-685d-434b-951e-d0879c12df4b").withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
->>> df_run_8dl_1ul = spark.table("demo.default.gnb").filter(F.col("run_id") == "539e664e-9446-432c-97b9-6ec59c7f1025").withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
-... (do analysis)
+# PLEASE FILL YOUR RUN IDs BELOW- THEY WILL BE DIFFERENT.
+>>> tdd_first_run_id = "<<< FILL IN >>>"
+>>> tdd_second_run_id = "<<< FILL IN >>>"
+>>> df_run_6dl_3ul = spark.table("demo.default.ping").filter(F.col("run_id") == tdd_first_run_id).withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
+>>> df_run_8dl_1ul = spark.table("demo.default.ping").filter(F.col("run_id") == tdd_second_run_id).withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
+>>> # Parse ping latency using regexp_extract
+>>> latency_ms_6dl_3ul = df_run_6dl_3ul.withColumn("latency_ms", F.regexp_extract("payload", time_re, 1).cast("float")).select(["timestamp", "latency_ms"])
+>>> latency_ms_8dl_1ul = df_run_8dl_1ul.withColumn("latency_ms", F.regexp_extract("payload", time_re, 1).cast("float")).select(["timestamp", "latency_ms"])
+>>> # Now, do an average (across time) of latency for both dataframes to get the average latency for both runs
+>>> latency_ms_6dl_3ul.agg(F.avg("latency_ms").alias("average_latency_ms")).show()
++------------------+
+|average_latency_ms|
++------------------+
+| 32.43411307492916|
++------------------+
+
+>>> latency_ms_8dl_1ul.agg(F.avg("latency_ms").alias("average_latency_ms")).show()
++------------------+
+|average_latency_ms|
++------------------+
+| 31.33060504872604|
++------------------+
+>>> # see max latency instead
+>>> latency_ms_6dl_3ul.agg(F.max("latency_ms").alias("median_latency_ms")).show()
++-----------------+
+|median_latency_ms|
++-----------------+
+|            185.0|
++-----------------+
+
+>>> latency_ms_8dl_1ul.agg(F.max("latency_ms").alias("median_latency_ms")).show()
++-----------------+
+|median_latency_ms|
++-----------------+
+|             50.1|
++-----------------+
+>>> # use SQL expressions inside PySpark to get different percentiles of latency
+>>> latency_ms_6dl_3ul.agg(F.expr("percentile_approx(latency_ms, array(0.25, 0.5, 0.75, 0.9, 0.95, 0.99))").alias("quantiles")).show(truncate=False)
++------------------------------------+
+|quantiles                           |
++------------------------------------+
+|[25.7, 31.1, 36.6, 40.0, 41.2, 76.3]|
++------------------------------------+
+>>> latency_ms_8dl_1ul.agg(F.expr("percentile_approx(latency_ms, array(0.25, 0.5, 0.75, 0.9, 0.95, 0.99))").alias("quantiles")).show(truncate=False)
++------------------------------------+
+|quantiles                           |
++------------------------------------+
+|[25.6, 31.3, 36.6, 39.8, 41.3, 47.2]|
++------------------------------------+
 ```
 
 To learn more on using PySpark, refer to [its documentation](https://archive.apache.org/dist/spark/docs/3.5.1/api/python/).
