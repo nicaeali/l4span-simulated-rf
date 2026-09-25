@@ -84,6 +84,9 @@ If ran with "Deploy data pond" selected, the instructions also highlights an exa
 - with a modified TDD configuration (8DL slots, 1UL slot)
 """
 tourInstructions = """
+## OCUDU with Open5GS and Simulated RF
+
+This profile instantiates a single-node experiment for running and end to end 5G network using OCUDU 26.04 (gNodeB), srsRAN_4G 23.11 (UE), and Open5GS (in container) with IQ samples passed via ZMQ between the gNodeB and the UE.
 
 Startup scripts will still be running when your experiment becomes ready. Watch the "Startup" column on the "List View" tab for your experiment and wait until all of the compute nodes show "Finished" before proceeding.
 
@@ -119,15 +122,15 @@ sudo docker compose up
 if params.start_data_pond:
     tourInstructions += \
     """
-
+### Data pond usage
 Now we show how to publish gNB logs and `ping` outputs to the data pond set up for you.
 The data pond resides locally on the node in the experiment and is private to your experiment.
 
-Assume that you have two "runs" you wish to collect data for:
-- with default TDD configuration (6DL slots, 3UL slots)
-- with a modified TDD configuration (8DL slots, 1UL slot)
+We highlight how to use it with an example: Assume that you have two "runs" you wish to collect data for in this experiment:
+- First run: measuring `ping` latency with default TDD configuration (6DL slots, 3UL slots)
+- Second run: measuring the same, but with a modified TDD configuration (8DL slots, 1UL slot)
 
-### First run:
+#### First run:
 ```
 # install data pond requirements
 cd /opt/producers/
@@ -180,7 +183,7 @@ At this point, you should be able to pass traffic across the network via the pre
 sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
 ```
 
-### Second run:
+#### Second run:
 
 Now change the gNB configuration to modify the TDD configuration to 8DL 1UL:
 ```
@@ -240,7 +243,7 @@ sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
 sudo ip netns exec ue1 ping -i 0.1 10.45.1.1 | sudo python clients/dlakec.py stdin iperf
 ```
 
-### Querying data
+#### Querying data
 
 Enter the `spark-iceberg` container and start the PySpark REPL environment:
 
@@ -303,7 +306,7 @@ See your table's contents:
 only showing top 5 rows
 ```
 
-#### Runs
+##### Runs
 
 To see the runs that were involved in data collection:
 
