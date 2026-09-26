@@ -189,7 +189,7 @@ sudo /opt/srsRAN_4G/build/srsue/src/srsue /etc/srsran/ue.conf
 
 As the UE attaches to the network, the AMF log and gNodeB process will show progress as a PDU session for the UE is eventually established.
 
-At this point, you should be able to pass traffic across the network via the previously created namespace in yet another session on the same node, and push the logs into the data lake table `ping_latency`:
+At this point, you should be able to pass traffic across the network via the previously created namespace in yet another session on the same node, and push the logs into the data lake table `ping`:
 
 ```
 # start pinging the Open5GS data network
@@ -248,7 +248,7 @@ sudo python /opt/producers/clients/dlakec.py new-run
 sudo python /opt/producers/clients/dlakec.py note "Testing latency at TDD config 8-1"
 ```
 
-In the same session, start experiment run 2 be running the same experiment steps as before:
+In the same session, start the second experiment run by running the same experiment steps as before:
 ```
 # start the gNodeB
 sudo /opt/ocudu/build/apps/gnb/gnb -c /etc/ocudu/gnb.yml
@@ -392,6 +392,7 @@ Use these to see data relevant to a specific run:
 >>> df_run_6dl_3ul = spark.table("demo.default.ping").filter(F.col("run_id") == tdd_first_run_id).withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
 >>> df_run_8dl_1ul = spark.table("demo.default.ping").filter(F.col("run_id") == tdd_second_run_id).withColumn("timestamp", F.to_timestamp("timestamp")).sort("timestamp")
 >>> # Parse ping latency using regexp_extract
+>>> time_re = r'time=(\d+\.*\d*)\sms'
 >>> latency_ms_6dl_3ul = df_run_6dl_3ul.withColumn("latency_ms", F.regexp_extract("payload", time_re, 1).cast("float")).select(["timestamp", "latency_ms"])
 >>> latency_ms_8dl_1ul = df_run_8dl_1ul.withColumn("latency_ms", F.regexp_extract("payload", time_re, 1).cast("float")).select(["timestamp", "latency_ms"])
 >>> # Now, do an average (across time) of latency for both dataframes to get the average latency for both runs
