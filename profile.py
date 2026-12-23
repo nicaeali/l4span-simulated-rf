@@ -175,7 +175,7 @@ if params.deployric:
 node = request.RawPC("node")
 node.hardware_type = params.nodetype
 if params.do_deploy or params.deployric:
-    node.disk_image = UBUNTU_IMG
+    node.disk_image = "urn:publicid:IDN+emulab.net+image+nyunetworks:l4span-simulated-rf"
     node.bindRole(RoleBinding("single_node_oran"))
     node.addService(pg.Execute(shell="sh", command=HEAD_CMD))
     node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_CMD))
