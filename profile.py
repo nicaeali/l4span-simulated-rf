@@ -182,7 +182,7 @@ if params.do_deploy or params.deployric:
     node.addService(pg.Execute(shell="sh", command=GALAXY_INSTALL_REQS_CMD))
     node.addService(pg.Execute(shell="sh", command=TAIL_CMD))
 else:
-    node.disk_image = "urn:publicid:IDN+emulab.net+image+CyberPowder2025:srsran5gsim-built"
+    node.disk_image = "urn:publicid:IDN+emulab.net+image+nyunetworks:srsran-baseline-l4span"
 
 if params.enable_vnc:
     node.startVNC()
